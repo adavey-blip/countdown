@@ -1,117 +1,251 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Talk - Master Timer</title>
     <style>
-        body { 
-            background: #1f454a; 
-            color: white; 
+        :root {
+            --bg-default: #121212;
+            --talk-blue: #0047AB;
+            --change-red: #B22222;
+        }
+        body {
+            background-color: var(--bg-default);
+            color: white;
             font-family: 'Arial Black', sans-serif;
             display: flex;
-            flex-direction: column; 
-            justify-content: center; 
+            flex-direction: column;
             align-items: center;
+            justify-content: center;
             height: 100vh;
             margin: 0;
+            transition: background-color 0.4s ease;
+            text-align: center;
             overflow: hidden;
+            position: relative;
         }
-
-        .main-title {
-            font-size: 40px;
-            margin-bottom: 20px;
-            text-transform: uppercase;
+        
+        /* Real-Time Clock */
+        #real-time-clock {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            font-size: clamp(2rem, 4vw, 4.5rem);
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            background: rgba(0,0,0,0.4);
+            padding: 12px 30px;
+            border-radius: 15px;
             letter-spacing: 2px;
+            border: 2px solid rgba(255,255,255,0.1);
         }
 
-        .counter-wrapper {
-            display: flex;
-            flex-direction: row;
-            justify-content: center;
-            align-items: center;
-            gap: 80px; 
-        }
-
-        .subject-box { text-align: center; min-width: 140px; }
-
-        .count { 
-            font-size: 140px; /* Adjusted to fit 4 subjects */
-            font-weight: 900; 
-            line-height: 0.8; 
-            margin: 0; 
-            text-shadow: 2px 4px 10px rgba(0,0,0,0.3);
-        }
-
-        .label { 
-            font-size: 30px; 
+        #status { 
+            font-size: clamp(2.5rem, 6vw, 5rem); 
             text-transform: uppercase; 
-            color: #a0c4ff; 
-            margin-top: 5px;
+            margin-bottom: 10px; 
         }
+        
+        #timer-display { 
+            font-size: clamp(8rem, 28vh, 22rem); 
+            line-height: 1; 
+            margin: 0; 
+            font-variant-numeric: tabular-nums; 
+        }
+        
+        .controls { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            gap: 12px; 
+            margin-top: 20px; 
+        }
+
+        .button-row {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+        
+        button {
+            padding: 20px 55px;
+            font-size: clamp(1.4rem, 2.3vw, 1.9rem);
+            cursor: pointer;
+            border: none;
+            border-radius: 60px;
+            font-weight: bold;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+        }
+        
+        #startBtn { background-color: #fff; color: #000; }
+        #testSoundBtn { 
+            background-color: rgba(255,255,255,0.2); 
+            color: #fff; 
+            border: 2px solid rgba(255,255,255,0.5);
+            padding: 18px 35px;
+            font-size: clamp(1.1rem, 1.8vw, 1.4rem);
+        }
+        #testSoundBtn:active { background-color: rgba(255,255,255,0.4); }
+
+        #wake-status { font-size: 1rem; margin-top: 5px; color: #ccc; font-family: sans-serif; }
+        
+        .talk-mode { background-color: var(--talk-blue); }
+        .change-mode { background-color: var(--change-red); }
     </style>
 </head>
-<body>
+<body id="body">
 
-    <h1 class="main-title">LESSONS REMAINING</h1>
+    <div id="real-time-clock">00:00</div>
 
-    <div class="counter-wrapper">
-        <div class="subject-box">
-            <p class="count" id="maths">--</p>
-            <p class="label">Maths</p>
+    <div id="status">READY</div>
+    <div id="timer-display">04:00</div>
+    
+    <div class="controls">
+        <div class="button-row">
+            <button id="startBtn">START SESSION</button>
+            <button id="testSoundBtn">TEST ALARM</button>
         </div>
-        <div class="subject-box">
-            <p class="count" id="english">--</p>
-            <p class="label">English</p>
-        </div>
-        <div class="subject-box">
-            <p class="count" id="science">--</p>
-            <p class="label">Science</p>
-        </div>
-        <div class="subject-box">
-            <p class="count" id="other">--</p>
-            <p class="label">Options</p>
-        </div>
+        <div id="wake-status">Screen Lock: Inactive</div>
     </div>
 
     <script>
-        function updateCounters() {
-            // --- EDIT YOUR STARTING TOTALS HERE ---
-            const startMaths = 19;
-            const startEnglish = 17;
-            const startScience = 17;
-            const startOther = 13;
+        let timeLeft = 240; 
+        let isTalkSession = true;
+        let timerId = null;
+        let wakeLock = null;
+        let audioCtx = null;
+        
+        const body = document.getElementById('body');
+        const display = document.getElementById('timer-display');
+        const statusText = document.getElementById('status');
+        const startBtn = document.getElementById('startBtn');
+        const testSoundBtn = document.getElementById('testSoundBtn');
+        const wakeStatus = document.getElementById('wake-status');
+        const clockDisplay = document.getElementById('real-time-clock');
 
-            // --- EDIT YOUR START DATE HERE ---
-            const startDate = new Date('2026-04-15T00:00:00');
-            const today = new Date();
-            
-            let mathsToSub = 0;
-            let englishToSub = 0;
-            let scienceToSub = 0;
-            let otherToSub = 0;
+        function updateClock() {
+            const now = new Date();
+            const hours = now.getHours().toString().padStart(2, '0');
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            clockDisplay.textContent = `${hours}:${minutes}`;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
 
-            let d = new Date(startDate);
-            // Walk through each day from start until now
-            while (d < today) {
-                const dayOfWeek = d.getDay(); 
-                const isWeekday = (dayOfWeek !== 0 && dayOfWeek !== 6);
-
-                if (isWeekday) {
-                    mathsToSub += 1.2;    // 6 per week
-                    englishToSub += 1;    // 1 per day
-                    scienceToSub += 1;    // 1 per day
-                    otherToSub += 0.6;    // 3 per week
-                }
-                d.setDate(d.getDate() + 1);
-            }
-
-            // Math.round ensures the student only ever sees a whole number
-            document.getElementById('maths').innerText = Math.max(0, Math.round(startMaths - mathsToSub));
-            document.getElementById('english').innerText = Math.max(0, Math.round(startEnglish - englishToSub));
-            document.getElementById('science').innerText = Math.max(0, Math.round(startScience - scienceToSub));
-            document.getElementById('other').innerText = Math.max(0, Math.round(startOther - otherToSub));
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
         }
 
-        updateCounters();
-        setInterval(updateCounters, 3600000); // Check for day changes every hour
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    wakeStatus.textContent = "Screen Lock: ACTIVE ✅";
+                    wakeStatus.style.color = "#00FF00";
+                }
+            } catch (err) {
+                wakeStatus.textContent = "Screen Lock: Blocked by System";
+            }
+        }
+
+        // High-cut piercing alarm: Dual layered square + sawtooth oscillators in 3 double-beeps
+        function playAlarm() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            // 6 rapid pulses grouped in 3 double-beeps (timestamps in seconds)
+            const pulseTimes = [0, 0.16, 0.45, 0.61, 0.90, 1.06];
+            const pulseDuration = 0.12;
+
+            pulseTimes.forEach((offset) => {
+                const startTime = audioCtx.currentTime + offset;
+                const stopTime = startTime + pulseDuration;
+
+                // Oscillator 1: Sharp square wave at 980 Hz
+                const osc1 = audioCtx.createOscillator();
+                osc1.type = 'square';
+                osc1.frequency.setValueAtTime(980, startTime);
+
+                // Oscillator 2: Piercing sawtooth octave above at 1960 Hz
+                const osc2 = audioCtx.createOscillator();
+                osc2.type = 'sawtooth';
+                osc2.frequency.setValueAtTime(1960, startTime);
+
+                // Max gain envelope with crisp attack/release (prevents speaker click)
+                const masterGain = audioCtx.createGain();
+                masterGain.gain.setValueAtTime(0.001, startTime);
+                masterGain.gain.linearRampToValueAtTime(1.0, startTime + 0.01);
+                masterGain.gain.setValueAtTime(1.0, stopTime - 0.015);
+                masterGain.gain.linearRampToValueAtTime(0.001, stopTime);
+
+                osc1.connect(masterGain);
+                osc2.connect(masterGain);
+                masterGain.connect(audioCtx.destination);
+
+                osc1.start(startTime);
+                osc2.start(startTime);
+                osc1.stop(stopTime);
+                osc2.stop(stopTime);
+            });
+        }
+
+        testSoundBtn.addEventListener('click', () => {
+            playAlarm();
+        });
+
+        function switchSession() {
+            playAlarm();
+            if (isTalkSession) {
+                isTalkSession = false;
+                timeLeft = 60; 
+                statusText.textContent = "Changeover";
+                body.className = "change-mode";
+            } else {
+                isTalkSession = true;
+                timeLeft = 240; 
+                statusText.textContent = "Teacher Talk";
+                body.className = "talk-mode";
+            }
+            display.textContent = formatTime(timeLeft);
+        }
+
+        startBtn.addEventListener('click', async () => {
+            await requestWakeLock();
+
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+                startBtn.textContent = "RESUME";
+            } else {
+                if (statusText.textContent === "READY") {
+                    playAlarm();
+                    statusText.textContent = "Teacher Talk";
+                    body.className = "talk-mode";
+                }
+                timerId = setInterval(() => {
+                    if (timeLeft > 0) {
+                        timeLeft--;
+                        display.textContent = formatTime(timeLeft);
+                    } else {
+                        switchSession();
+                    }
+                }, 1000);
+                startBtn.textContent = "PAUSE";
+            }
+        });
+
+        document.addEventListener('visibilitychange', async () => {
+            if (wakeLock !== null && document.visibilityState === 'visible') {
+                await requestWakeLock();
+            }
+        });
     </script>
 </body>
 </html>
